@@ -95,7 +95,8 @@ export function Presenter({ deck, remote, onRemote, onStopRemote, onOpen, onClos
         map.set(i, s);
       }
       const cell = s.el.parentElement as HTMLElement;
-      cell.style.visibility = i === index ? "visible" : "hidden";
+      // see-through, not hidden: a browser stops drawing a hidden frame, so it would flash white
+      cell.style.opacity = i === index ? "1" : "0";
       cell.inert = i !== index;
       s.show?.(i === index);
     }
