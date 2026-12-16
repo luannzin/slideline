@@ -1,6 +1,6 @@
 # Slideline
 
-Any deck full screen in the browser, turned from a phone with one link. A static Vite site at `https://slideline.luannzin.com`, Vercel project `slideline`. Until the GitHub repo is connected in its Settings → Git, deploy with `vercel --prod` from here. Read `README.md` for what it does, `PRODUCT.md` for who it's for and the facts on hand, `DESIGN.md` before any visual change.
+Any deck full screen in the browser, turned from a phone with one link. A static Vite site at `https://slideline.luannzin.com`, Vercel project `slideline`, which deploys every push to `main` to production. Read `README.md` for what it does, `PRODUCT.md` for who it's for and the facts on hand, `DESIGN.md` before any visual change.
 
 ## Commands
 
