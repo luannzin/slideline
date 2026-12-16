@@ -53,7 +53,7 @@ export async function open(input: File[] | string): Promise<Deck> {
   if (ext === "pptx") return pptx(file);
   if (ext === "pdf" || file.type === "application/pdf") return pdf(file);
   if (ext === "html" || ext === "htm" || file.type === "text/html") {
-    return pages(file.name, htmlPages(await file.text()), true);
+    return html(file.name, await file.text());
   }
   if (ext === "md" || ext === "markdown" || file.type.startsWith("text/")) {
     return markdown(file.name, await file.text());
@@ -70,9 +70,7 @@ async function openText(text: string): Promise<Deck> {
   const trimmed = text.trim();
   if (!trimmed) throw new OpenError("The clipboard is empty. Copy a deck or some text first.");
   if (/^https?:\/\/\S+$/.test(trimmed)) return openUrl(trimmed);
-  if (/^<(!doctype|html|section|body)\b/i.test(trimmed)) {
-    return pages("Pasted page", htmlPages(trimmed), true);
-  }
+  if (/^<(!doctype|html|section|body)\b/i.test(trimmed)) return html("Pasted page", trimmed);
   return markdown("Pasted text", trimmed);
 }
 
@@ -258,24 +256,60 @@ async function pptx(file: File): Promise<Deck> {
   }
 }
 
+const SECTIONS = "body > section, .slides > section";
+
 /**
- * One page per top-level `<section>` when there are two or more; else the page is the slide.
- * The other sections stay in each page, hidden, so styles that count siblings still match.
+ * A page as slides: one per match of its `hz:slide-selector` meta tag, or else per top-level
+ * `<section>`, when there are two or more; otherwise the page is the slide.
+ * A page that declares its canvas (`hz:canvas-width`, `hz:canvas-height`) is laid out at that size
+ * and scaled to fit, without its scripts: they are the deck's own viewer (it scales the deck, shows
+ * the slide the address names, plays builds), which would fight this one. Without them each slide
+ * shows finished, as it prints.
  */
-function htmlPages(source: string): string[] {
+function html(name: string, source: string): Deck {
   const doc = new DOMParser().parseFromString(source, "text/html");
-  const SECTIONS = "body > section, .slides > section";
-  const count = doc.querySelectorAll(SECTIONS).length;
-  if (count < 2) return [source];
+  const meta = (key: string) => doc.querySelector<HTMLMetaElement>(`meta[name="${key}"]`)?.content;
+  const w = Number(meta("hz:canvas-width"));
+  const h = Number(meta("hz:canvas-height"));
+  const canvas = w > 0 && h > 0 ? { w, h } : undefined;
+  const select = (selector = "") => {
+    try {
+      return Array.from(doc.querySelectorAll(selector));
+    } catch {
+      return []; // a selector that doesn't parse
+    }
+  };
+  let slides = select(meta("hz:slide-selector"));
+  if (slides.length < 2) slides = select(SECTIONS);
+  if (slides.length < 2) return pages(name, 1, () => source, !canvas, canvas);
+
+  // Each slide's branch is its outermost ancestor holding no other slide. A page keeps its own
+  // branch and an empty, hidden copy of each other one: styles that count siblings still match,
+  // and a preview drawn from the page copies one slide, not all of them (ten times faster).
+  const alone = (el: Element, slide: Element) => !slides.some((s) => s !== slide && el.contains(s));
+  const branches = slides.map((slide) => {
+    let el = slide;
+    while (el.parentElement && alone(el.parentElement, slide)) el = el.parentElement;
+    return el;
+  });
+  const stubs = branches.map((b) => {
+    const stub = b.cloneNode(false) as Element;
+    stub.setAttribute("data-slideline-off", "");
+    return stub;
+  });
   const hide = doc.createElement("style");
   hide.textContent = "[data-slideline-off]{display:none!important}";
   doc.head.append(hide);
-  return Array.from({ length: count }, (_, keep) => {
-    doc.querySelectorAll(SECTIONS).forEach((s, i) => {
-      s.toggleAttribute("data-slideline-off", i !== keep);
-    });
-    return `<!doctype html>${doc.documentElement.outerHTML}`;
-  });
+  const page = (keep: number) => {
+    const swap = (from: Element[], to: Element[]) => {
+      for (let i = 0; i < from.length; i++) if (i !== keep) from[i].replaceWith(to[i]);
+    };
+    swap(branches, stubs);
+    const out = `<!doctype html>${doc.documentElement.outerHTML}`;
+    swap(stubs, branches);
+    return out;
+  };
+  return pages(name, branches.length, page, !canvas, canvas);
 }
 
 const MD_STYLE = `:root{color-scheme:dark}html,body{height:100%;margin:0}body{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding:0 8vw;overflow:hidden;background:#0b0b0c;color:#f4f4f5;font:400 min(2.4vw,4.3vh)/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}h1,h2,h3{margin:0 0 .5em;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}h1{font-size:2.6em}h2{font-size:1.9em}h3{font-size:1.4em}p,ul,ol,pre,table,blockquote{margin:0 0 .7em}li{margin:.2em 0}a{color:inherit}code{font:.85em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#ffffff14;padding:.1em .3em;border-radius:.25em}pre{background:#ffffff0d;padding:.8em 1em;border-radius:.5em;overflow:hidden}pre code{background:none;padding:0}img{max-width:100%;max-height:60vh}blockquote{border-left:.2em solid #ffffff33;padding-left:1em;color:#a1a1aa}table{border-collapse:collapse}th,td{border-bottom:1px solid #ffffff1f;padding:.3em .8em;text-align:left}`;
@@ -288,19 +322,23 @@ async function markdown(name: string, text: string): Promise<Deck> {
     .map((p) => p.trim())
     .filter(Boolean);
   const head = `<!doctype html><html><head><meta charset="utf-8"><style>${MD_STYLE}</style></head><body>`;
-  return pages(
-    name,
-    parts.map((p) => `${head}${marked.parse(p, { async: false })}</body></html>`),
-    false,
-  );
+  const html = parts.map((p) => `${head}${marked.parse(p, { async: false })}</body></html>`);
+  return pages(name, html.length, (i) => html[i], false);
 }
 
 /**
  * Pages of HTML, each in its own sandboxed frame. With `scripts`, a page runs its own scripts at
  * an opaque origin, so it can't reach this page or its storage; without, nothing in it runs.
  * Frames ignore the pointer, so clicks and the dock's hover zone keep working over them.
+ * Without a `canvas` a page fills the stage; with one it's laid out at that size and scaled to fit.
  */
-function pages(name: string, html: string[], scripts: boolean): Deck {
+function pages(
+  name: string,
+  count: number,
+  page: (i: number) => string,
+  scripts: boolean,
+  canvas?: { w: number; h: number },
+): Deck {
   const frame = (doc: string, sandbox: string) => {
     const f = document.createElement("iframe");
     f.setAttribute("sandbox", sandbox);
@@ -310,16 +348,26 @@ function pages(name: string, html: string[], scripts: boolean): Deck {
     f.className = "pointer-events-none size-full border-0 bg-white";
     return f;
   };
+  const size = canvas ?? { w: 1280, h: 720 };
   return deck({
     name,
-    count: html.length,
-    slide(i) {
-      return { el: frame(html[i], scripts ? "allow-scripts" : ""), dispose() {} };
+    count,
+    slide(i, w, h) {
+      const f = frame(page(i), scripts ? "allow-scripts" : "");
+      if (!canvas) return { el: f, dispose() {} };
+      const scale = Math.min(w / canvas.w, h / canvas.h);
+      const box = document.createElement("div");
+      box.className = "art-edge relative overflow-hidden";
+      box.style.width = `${canvas.w * scale}px`;
+      box.style.height = `${canvas.h * scale}px`;
+      f.style.cssText = `position:absolute;left:0;top:0;width:${canvas.w}px;height:${canvas.h}px;transform:scale(${scale});transform-origin:0 0`;
+      box.append(f);
+      return { el: box, dispose() {} };
     },
     async draw(i) {
       // a same-origin frame with nothing running, so its DOM can be read and drawn
-      const f = frame(html[i], "allow-same-origin");
-      f.style.cssText = `${OFFSTAGE};width:1280px;height:720px`;
+      const f = frame(page(i), "allow-same-origin");
+      f.style.cssText = `${OFFSTAGE};width:${size.w}px;height:${size.h}px`;
       const loaded = new Promise((r) => f.addEventListener("load", r, { once: true }));
       document.body.append(f);
       try {
@@ -327,13 +375,13 @@ function pages(name: string, html: string[], scripts: boolean): Deck {
         const root = f.contentDocument?.documentElement;
         if (!root) throw new Error("The page left its frame");
         const { domToCanvas } = await import("modern-screenshot");
-        const canvas = await domToCanvas(root, {
-          width: 1280,
-          height: 720,
-          scale: THUMB / 1280,
+        const shot = await domToCanvas(root, {
+          width: size.w,
+          height: size.h,
+          scale: THUMB / size.w,
           backgroundColor: "#fff",
         });
-        return await jpeg(canvas);
+        return await jpeg(shot);
       } finally {
         f.remove();
       }

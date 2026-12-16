@@ -69,7 +69,7 @@ remote, the phone keeps its screen on.
 |---|---|
 | PowerPoint (`.pptx`) | Each slide drawn in the page: text, shapes, pictures, tables and charts |
 | PDF | One page per slide |
-| HTML | A page with two or more top-level `<section>`s (or `.slides > section`, the way reveal.js writes them) is one slide per section; any other page is one slide. Its scripts run |
+| HTML | A page with two or more top-level `<section>`s (or `.slides > section`, the way reveal.js writes them) is one slide per section; any other page is one slide. Its scripts run. A page that names its slides and canvas size in `hz:` meta tags is one slide per named slide, scaled to fit. Its scripts don't run there, so builds show finished, as in print |
 | Markdown, text | Slides split at `---` lines, as in Marp and Deckset |
 | Images | Drop several at once: one slide each, in name order (`shot-2` before `shot-10`) |
 
