@@ -1,6 +1,6 @@
 # Slideline
 
-Any deck full screen in the browser, turned from a phone with one link. A static Vite site at `https://slideline.luannzin.com`, deployed by Vercel from `main`. Read `README.md` for what it does, `PRODUCT.md` for who it's for and the facts on hand, `DESIGN.md` before any visual change.
+Any deck full screen in the browser, turned from a phone with one link. A static Vite site at `https://slideline.luannzin.com`, Vercel project `slideline`. Until the GitHub repo is connected in its Settings → Git, deploy with `vercel --prod` from here. Read `README.md` for what it does, `PRODUCT.md` for who it's for and the facts on hand, `DESIGN.md` before any visual change.
 
 ## Commands
 
@@ -28,7 +28,7 @@ python3 tools/logo.py   # redraws the mark, icons, og.png and the banner (needs 
 - Untrusted markup never enters the page's DOM: HTML runs in `sandbox="allow-scripts"` frames, Markdown in `sandbox=""`, thumbnails in a same-origin frame with no scripts.
 - Keep the main chunk small: screens and renderers stay lazy.
 - Words follow Luan's voice (`luannzin.com/IDENTITY.md`, `luannzin-online-presence/VOICE.md`). Never invent a reason, metric or user for him.
-- Commits: Conventional Commits, no `Co-Authored-By` line. Push to `main` after the review flow; Vercel deploys it.
+- Commits: Conventional Commits, no `Co-Authored-By` line. Push to `main` after the review flow.
 
 ## Verification
 
