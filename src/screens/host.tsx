@@ -42,7 +42,10 @@ export function Host() {
         description:
           error instanceof OpenError
             ? error.message
-            : "The file may be damaged. Export it as PDF and drop that instead.",
+            : // offline, a kind of file that never opened here has no renderer kept (public/sw.js)
+              navigator.onLine
+              ? "The file may be damaged. Export it as PDF and drop that instead."
+              : "You’re offline, and this kind of file hasn’t opened here before. Connect to the internet and open it again.",
         timeout: 0, // an error waits until it's read
       });
     } finally {

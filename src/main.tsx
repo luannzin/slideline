@@ -7,6 +7,12 @@ import { App } from "./app";
 import { ToastProvider } from "./components/ui/toast";
 import { TooltipProvider } from "./components/ui/tooltip";
 
+// Offline once visited, and installable with Slideline as an app for decks (public/sw.js).
+// Not in development, where it would keep stale modules.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
 // biome-ignore lint/style/noNonNullAssertion: index.html always has #root
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

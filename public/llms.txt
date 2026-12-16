@@ -1,0 +1,31 @@
+# Slideline
+
+> Drop a PowerPoint, PDF, HTML, Markdown or images and it's on screen, full screen. Turn the slides from your phone with one link. No upload, no account, no server to run.
+
+Slideline is a static web page. You drop a file on it and it opens on the first slide, full screen; the file is read in the browser and never uploaded. A dock at the bottom edge holds the controls and a remote: a QR code whose link lets any phone turn the slides and see the slide on screen and the next one. The phone and the screen connect directly over WebRTC; they find each other through public Nostr relays, and the link's secret comes after the `#`, so it never reaches the site.
+
+## Use it
+
+1. Open https://slideline.luannzin.com and drop a file anywhere, click Choose a file, or paste a file, an image, some text or a link to a file.
+2. It opens on the first slide, full screen. Click, tap or press the right arrow to go on, the left arrow to go back. A number then Enter goes to that slide; F toggles full screen.
+3. Move the pointer to the bottom edge for the dock. Its phone button shows the remote's QR code: scan it, or open the link on any device, to turn the slides from there.
+
+Installed as an app from Chrome or Edge, Slideline appears in Open with for these files and works offline once a kind of file has opened.
+
+## What it opens
+
+| File | How |
+|---|---|
+| PowerPoint (.pptx) | Each slide drawn in the page: text, shapes, pictures, tables and charts |
+| PDF | One page per slide |
+| HTML | One slide per top-level section when there are two or more (reveal.js style), else the page is one slide |
+| Markdown, text | Slides split at `---` lines, as in Marp and Deckset |
+| Images | One slide each, in name order |
+
+.ppt, .pps, .ppsx, .key and .odp need saving as .pptx or PDF first.
+
+## Links
+
+- App: https://slideline.luannzin.com
+- Source and README: https://github.com/luannzin/slideline
+- Made by Luan Fabri: https://www.luannzin.com
