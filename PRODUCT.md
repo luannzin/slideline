@@ -33,7 +33,7 @@ The file never leaves the browser, the page is static, and the remote is one lin
 
 - Formats: .pptx, PDF, HTML (one slide per top-level section when there are two or more, or per `hz:slide-selector` match when the page declares one), Markdown and text (split at `---`), images (one per slide, natural name order). Older Office, Keynote and OpenDocument formats get a message to save as .pptx or PDF.
 - Inputs: drop anywhere, file picker, paste (files, images, text, a link to a file), OS Open with when installed (`launchQueue`).
-- HTML decks run their scripts in a sandboxed frame with an opaque origin; Markdown renders in a frame with no scripts, and so does HTML that declares a fixed canvas (`hz:canvas-width`, `hz:canvas-height`), laid out at that size and scaled to fit. There is no CSP on the page, because a deck's frame inherits it.
+- HTML decks run their scripts in a sandboxed frame with an opaque origin; Markdown renders in a frame with no scripts, and so does HTML that declares a fixed canvas (`hz:canvas-width`, `hz:canvas-height`), laid out at that size and scaled to fit. When that deck carries clips (`data-deck-clip`), its scripts are taken out and the frame runs only Slideline's player, which gets each clip once and plays it while its slide is on screen. There is no CSP on the page, because a deck's frame inherits it.
 - English only.
 
 ## Brand Commitments

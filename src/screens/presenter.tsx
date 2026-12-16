@@ -97,6 +97,7 @@ export function Presenter({ deck, remote, onRemote, onStopRemote, onOpen, onClos
       const cell = s.el.parentElement as HTMLElement;
       cell.style.visibility = i === index ? "visible" : "hidden";
       cell.inert = i !== index;
+      s.show?.(i === index);
     }
   }, [deck, size, index]);
 

@@ -2,7 +2,12 @@
 // remote previews. Each format's renderer loads only when a file of that format arrives, so the
 // page itself stays small.
 
-export type Slide = { el: HTMLElement; dispose(): void };
+export type Slide = {
+  el: HTMLElement;
+  dispose(): void;
+  /** Told when the slide comes on screen and when it leaves, so its clips play only then. */
+  show?(on: boolean): void;
+};
 
 export type Deck = {
   /** New for every deck, so a remote never mixes previews from two decks. */
@@ -264,14 +269,17 @@ const SECTIONS = "body > section, .slides > section";
  * A page that declares its canvas (`hz:canvas-width`, `hz:canvas-height`) is laid out at that size
  * and scaled to fit, without its scripts: they are the deck's own viewer (it scales the deck, shows
  * the slide the address names, plays builds), which would fight this one. Without them each slide
- * shows finished, as it prints.
+ * shows finished, as it prints, and its clips (see `takeClips`) play while it's on screen.
  */
-function html(name: string, source: string): Deck {
+async function html(name: string, source: string): Promise<Deck> {
   const doc = new DOMParser().parseFromString(source, "text/html");
   const meta = (key: string) => doc.querySelector<HTMLMetaElement>(`meta[name="${key}"]`)?.content;
   const w = Number(meta("hz:canvas-width"));
   const h = Number(meta("hz:canvas-height"));
   const canvas = w > 0 && h > 0 ? { w, h } : undefined;
+  const clips = canvas ? await takeClips(doc) : new Map<string, Blob>();
+  // the player is then the only script in the page
+  const scripts = !canvas || clips.size > 0;
   const select = (selector = "") => {
     try {
       return Array.from(doc.querySelectorAll(selector));
@@ -281,7 +289,10 @@ function html(name: string, source: string): Deck {
   };
   let slides = select(meta("hz:slide-selector"));
   if (slides.length < 2) slides = select(SECTIONS);
-  if (slides.length < 2) return pages(name, 1, () => source, !canvas, canvas);
+  if (slides.length < 2) {
+    const whole = clips.size ? `<!doctype html>${doc.documentElement.outerHTML}` : source;
+    return pages(name, 1, () => whole, scripts, canvas, clips);
+  }
 
   // Each slide's branch is its outermost ancestor holding no other slide. A page keeps its own
   // branch and an empty, hidden copy of each other one: styles that count siblings still match,
@@ -309,7 +320,65 @@ function html(name: string, source: string): Deck {
     swap(stubs, branches);
     return out;
   };
-  return pages(name, branches.length, page, !canvas, canvas);
+  return pages(name, branches.length, page, scripts, canvas, clips);
+}
+
+/**
+ * Takes a deck's clips out of its page. Each is an MP4 in base64, in one or more
+ * `<script type="text/plain" data-deck-clip="id">` chunks, shown in the `[data-clip="id"]` box over
+ * its still. Left in, every slide would carry every clip, megabytes each. When there are clips, the
+ * page's scripts go too and `player` takes their place.
+ */
+async function takeClips(doc: Document): Promise<Map<string, Blob>> {
+  const chunks = new Map<string, { type: string; parts: Promise<Blob>[] }>();
+  for (const s of doc.querySelectorAll<HTMLScriptElement>("script[data-deck-clip]")) {
+    const id = s.dataset.deckClip ?? "";
+    const clip = chunks.get(id) ?? { type: s.dataset.type || "video/mp4", parts: [] };
+    // the browser decodes a data: address faster than a loop over atob
+    clip.parts.push(fetch(`data:;base64,${s.text}`).then((r) => r.blob()));
+    chunks.set(id, clip);
+  }
+  const clips = new Map<string, Blob>();
+  for (const [id, { type, parts }] of chunks)
+    clips.set(id, new Blob(await Promise.all(parts), { type }));
+  if (!clips.size) return clips;
+  for (const s of doc.querySelectorAll("script")) s.remove();
+  const script = doc.createElement("script");
+  script.textContent = `(${player})()`;
+  doc.body.append(script);
+  return clips;
+}
+
+/**
+ * The one script in a slide's frame, so it runs as written there: it can use nothing outside its
+ * body. Given the clips, it puts each in its box, muted and looping unless the box says otherwise,
+ * then plays them from the start while the slide is on screen.
+ */
+function player() {
+  addEventListener("message", (e: MessageEvent<{ clips?: Map<string, Blob>; on: boolean }>) => {
+    if (e.source !== parent) return;
+    const { clips, on } = e.data;
+    if (clips) {
+      for (const box of document.querySelectorAll<HTMLElement>("[data-clip]")) {
+        const blob = clips.get(box.dataset.clip ?? "");
+        if (!blob) continue;
+        const video = document.createElement("video");
+        video.src = URL.createObjectURL(blob);
+        video.muted = !box.hasAttribute("data-clip-sound");
+        video.loop = !box.hasAttribute("data-clip-once");
+        video.playsInline = true;
+        video.setAttribute("style", box.dataset.clipOver ?? "");
+        box.append(video);
+      }
+    }
+    for (const video of document.querySelectorAll<HTMLVideoElement>("[data-clip] > video")) {
+      if (!on) video.pause();
+      else {
+        video.currentTime = 0;
+        video.play().catch(() => {});
+      }
+    }
+  });
 }
 
 const MD_STYLE = `:root{color-scheme:dark}html,body{height:100%;margin:0}body{box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;padding:0 8vw;overflow:hidden;background:#0b0b0c;color:#f4f4f5;font:400 min(2.4vw,4.3vh)/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}h1,h2,h3{margin:0 0 .5em;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}h1{font-size:2.6em}h2{font-size:1.9em}h3{font-size:1.4em}p,ul,ol,pre,table,blockquote{margin:0 0 .7em}li{margin:.2em 0}a{color:inherit}code{font:.85em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#ffffff14;padding:.1em .3em;border-radius:.25em}pre{background:#ffffff0d;padding:.8em 1em;border-radius:.5em;overflow:hidden}pre code{background:none;padding:0}img{max-width:100%;max-height:60vh}blockquote{border-left:.2em solid #ffffff33;padding-left:1em;color:#a1a1aa}table{border-collapse:collapse}th,td{border-bottom:1px solid #ffffff1f;padding:.3em .8em;text-align:left}`;
@@ -331,6 +400,7 @@ async function markdown(name: string, text: string): Promise<Deck> {
  * an opaque origin, so it can't reach this page or its storage; without, nothing in it runs.
  * Frames ignore the pointer, so clicks and the dock's hover zone keep working over them.
  * Without a `canvas` a page fills the stage; with one it's laid out at that size and scaled to fit.
+ * With `clips`, each page gets them once it loads, and word of when it's on screen, for `player`.
  */
 function pages(
   name: string,
@@ -338,6 +408,7 @@ function pages(
   page: (i: number) => string,
   scripts: boolean,
   canvas?: { w: number; h: number },
+  clips = new Map<string, Blob>(),
 ): Deck {
   const frame = (doc: string, sandbox: string) => {
     const f = document.createElement("iframe");
@@ -354,7 +425,26 @@ function pages(
     count,
     slide(i, w, h) {
       const f = frame(page(i), scripts ? "allow-scripts" : "");
-      if (!canvas) return { el: f, dispose() {} };
+      let on = false;
+      let loaded = false;
+      const show = (now: boolean) => {
+        on = now;
+        if (loaded) f.contentWindow?.postMessage({ on }, "*");
+      };
+      if (clips.size) {
+        // a clip with sound plays without a click in the frame
+        f.allow = "autoplay";
+        f.addEventListener(
+          "load",
+          () => {
+            loaded = true;
+            // the frame's origin is opaque, so "*" is the only one that reaches it
+            f.contentWindow?.postMessage({ clips, on }, "*");
+          },
+          { once: true },
+        );
+      }
+      if (!canvas) return { el: f, dispose() {}, show };
       const scale = Math.min(w / canvas.w, h / canvas.h);
       const box = document.createElement("div");
       box.className = "art-edge relative overflow-hidden";
@@ -362,7 +452,7 @@ function pages(
       box.style.height = `${canvas.h * scale}px`;
       f.style.cssText = `position:absolute;left:0;top:0;width:${canvas.w}px;height:${canvas.h}px;transform:scale(${scale});transform-origin:0 0`;
       box.append(f);
-      return { el: box, dispose() {} };
+      return { el: box, dispose() {}, show };
     },
     async draw(i) {
       // a same-origin frame with nothing running, so its DOM can be read and drawn
